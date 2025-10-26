@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resultaat - De Tafels</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        /* Spin wheel styles for result page */
+        .wheel-canvas-container {
+            position: relative;
+            width: 400px;
+            height: 400px;
+            margin: 30px auto;
+        }
+
+        #wheelCanvas {
+            border-radius: 50%;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            background: white;
+        }
+
+        .wheel-center-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            border: 5px solid white;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .spin-button {
+            display: block;
+            margin: 20px auto;
+            padding: 20px 60px;
+            font-size: 1.5em;
+            font-weight: bold;
+            background: linear-gradient(135deg, #f57c00 0%, #ff9800 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 20px rgba(245, 124, 0, 0.4);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .spin-button:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 30px rgba(245, 124, 0, 0.6);
+        }
+
+        .spin-button:active:not(:disabled) {
+            transform: translateY(-1px);
+        }
+
+        .spin-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .wheel-result-display {
+            text-align: center;
+            margin: 30px 0;
+            padding: 30px;
+            background: linear-gradient(135deg, #96e6a1 0%, #d4fc79 100%);
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.15);
+            opacity: 0;
+            transform: scale(0.8);
+            transition: all 0.5s ease;
+        }
+
+        .wheel-result-display.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .wheel-result-display h4 {
+            color: #1b5e20;
+            font-size: 1.5em;
+            margin-bottom: 15px;
+        }
+
+        .wheel-result-text {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #2e7d32;
+            margin: 20px 0;
+        }
+
+        .wheel-instructions {
+            text-align: center;
+            margin: 20px 0;
+            color: #555;
+            font-size: 1.1em;
+        }
+
+        .task-list-fallback {
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 10px;
+            padding: 5px;
+            margin-top: 30px;
+        }
+
+        .task-list-fallback summary {
+            cursor: pointer;
+            padding: 15px;
+            font-weight: 600;
+            color: #666;
+            user-select: none;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .task-list-fallback summary:hover {
+            color: #f57c00;
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .task-list-fallback[open] {
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        @media (max-width: 600px) {
+            .wheel-canvas-container {
+                width: 300px;
+                height: 300px;
+            }
+
+            #wheelCanvas {
+                width: 300px !important;
+                height: 300px !important;
+            }
+
+            .spin-button {
+                padding: 15px 40px;
+                font-size: 1.2em;
+            }
+
+            .wheel-result-text {
+                font-size: 1.4em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card result-card">
+            {% if qualifies_for_reward %}
+                <!-- Perfect Score within Time -->
+                <div class="result-perfect">
+                    <h1 class="result-title">🏆 Fantastisch! 🏆</h1>
+                    <p class="celebration-text">Je hebt ALLE tafels goed binnen de tijd!</p>
+                    <p class="emoji-big">🎉 🌟 ✨</p>
+                </div>
+            {% elif is_perfect %}
+                <!-- Perfect Score but Too Slow -->
+                <div class="result-good">
+                    <h1 class="result-title">Goed Gedaan! 💪</h1>
+                    <p class="encouragement-text">Je hebt alle vragen goed, maar probeer de volgende keer sneller te zijn! Je had {{ time_limit_str }} nodig voor de beloning.</p>
+                    <p class="emoji-big">🎯</p>
+                </div>
+            {% else %}
+                <!-- Not Perfect -->
+                <div class="result-good">
+                    <h1 class="result-title">Goed Gedaan! 💪</h1>
+                    <p class="encouragement-text">Blijf oefenen, je bent er bijna!</p>
+                </div>
+            {% endif %}
+
+            <!-- Score Display -->
+            <div class="score-display">
+                <div class="score-item">
+                    <span class="score-label">Score</span>
+                    <span class="score-value">{{ correct }} / {{ total }}</span>
+                    <span class="score-percentage">({{ (correct / total * 100)|int }}%)</span>
+                </div>
+                <div class="score-item">
+                    <span class="score-label">Tijd</span>
+                    <span class="score-value">{{ time_str }}</span>
+                </div>
+            </div>
+
+            {% if qualifies_for_reward %}
+                <!-- Perfect score celebration with reward wheel -->
+                <div class="perfect-message">
+                    <p class="congrats-message">
+                        Proficiat! Je hebt alle tafels onder de knie! 
+                        Draai aan het rad voor je beloning! 🌈
+                    </p>
+                </div>
+
+                <!-- Reward Wheel for perfect scores -->
+                <div class="task-wheel" style="background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%); border: 3px solid #4ade80;">
+                    <h3 style="color: #1b5e20;">🎁 Beloningen Rad</h3>
+                    <p class="wheel-instructions">
+                        Draai aan het rad en claim je beloning! 🎉
+                    </p>
+
+                    <!-- Spin Wheel Canvas -->
+                    <div class="wheel-canvas-container">
+                        <canvas id="wheelCanvas" width="400" height="400"></canvas>
+                        <div class="wheel-center-dot"></div>
+                    </div>
+
+                    <button id="spinButton" class="spin-button">Draai voor je Beloning! 🎁</button>
+
+                    <!-- Result Display -->
+                    <div id="wheelResultDisplay" class="wheel-result-display">
+                        <h4>🎉 Jouw beloning:</h4>
+                        <div id="wheelResultText" class="wheel-result-text"></div>
+                    </div>
+
+                    <!-- Collapsible reward list -->
+                    <details class="task-list-fallback">
+                        <summary>
+                            🎁 Bekijk alle beloningen
+                        </summary>
+                        <div class="task-json" style="margin-top: 15px;">
+                            <pre>{{ task_wheel | tojson(indent=2) }}</pre>
+                        </div>
+                        <div class="task-list" style="margin-top: 15px;">
+                            <ul>
+                                {% for reward in task_wheel.rad %}
+                                    <li class="task-item" style="border-left-color: #4ade80;">{{ reward }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </details>
+                </div>
+            {% else %}
+                <!-- Task Wheel with Spinner for imperfect scores or too slow -->
+                <div class="task-wheel">
+                    <h3>🎯 Draai het Opdrachten Rad</h3>
+                    <p class="wheel-instructions">
+                        Draai aan het rad en doe de opdracht die je krijgt! 🎡
+                    </p>
+
+                    <!-- Spin Wheel Canvas -->
+                    <div class="wheel-canvas-container">
+                        <canvas id="wheelCanvas" width="400" height="400"></canvas>
+                        <div class="wheel-center-dot"></div>
+                    </div>
+
+                    <button id="spinButton" class="spin-button">Draai het Rad! 🎲</button>
+
+                    <!-- Result Display -->
+                    <div id="wheelResultDisplay" class="wheel-result-display">
+                        <h4>🎉 Jouw opdracht:</h4>
+                        <div id="wheelResultText" class="wheel-result-text"></div>
+                    </div>
+
+                    <!-- Collapsible task list -->
+                    <details class="task-list-fallback">
+                        <summary>
+                            📋 Bekijk alle opdrachten
+                        </summary>
+                        <div class="task-json" style="margin-top: 15px;">
+                            <pre>{{ task_wheel | tojson(indent=2) }}</pre>
+                        </div>
+                        <div class="task-list" style="margin-top: 15px;">
+                            <ul>
+                                {% for task in task_wheel.rad %}
+                                    <li class="task-item">{{ task }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </details>
+                </div>
+
+                {% if missed %}
+                    <div class="missed-questions">
+                        <h4>❌ Gemiste vragen:</h4>
+                        <ul>
+                            {% for question in missed %}
+                                <li>{{ question.question }} = {{ question.answer }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            {% endif %}
+
+            <!-- Action Buttons -->
+            <div class="action-buttons">
+                <a href="{{ url_for('restart') }}" class="btn btn-primary btn-large">
+                    Opnieuw Oefenen 🔄
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // LOCAL STORAGE - Save scores and times
+        // ============================================================================
+        
+        // Save current result to localStorage
+        function saveResultToLocalStorage() {
+            const result = {
+                date: new Date().toISOString(),
+                correct: {{ correct }},
+                total: {{ total }},
+                percentage: {{ (correct / total * 100)|int }},
+                timeStr: "{{ time_str }}",
+                timeSeconds: calculateSeconds("{{ time_str }}"),
+                isPerfect: {{ 'true' if is_perfect else 'false' }},
+                qualifiesForReward: {{ 'true' if qualifies_for_reward else 'false' }}
+            };
+            
+            // Get existing results
+            let results = JSON.parse(localStorage.getItem('detafelsResults') || '[]');
+            
+            // Add new result
+            results.push(result);
+            
+            // Keep only last 50 results
+            if (results.length > 50) {
+                results = results.slice(-50);
+            }
+            
+            // Save back to localStorage
+            localStorage.setItem('detafelsResults', JSON.stringify(results));
+            
+            console.log('Result saved to localStorage:', result);
+        }
+        
+        // Helper function to convert time string to seconds
+        function calculateSeconds(timeStr) {
+            const parts = timeStr.match(/(\d+)m\s*(\d+)s|(\d+)s/);
+            if (parts) {
+                if (parts[1]) {
+                    return parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                } else if (parts[3]) {
+                    return parseInt(parts[3]);
+                }
+            }
+            return 0;
+        }
+        
+        // Get statistics from localStorage
+        function getStatistics() {
+            const results = JSON.parse(localStorage.getItem('detafelsResults') || '[]');
+            
+            if (results.length === 0) {
+                return null;
+            }
+            
+            const perfectScores = results.filter(r => r.isPerfect).length;
+            const bestPercentage = Math.max(...results.map(r => r.percentage));
+            const bestTime = Math.min(...results.map(r => r.timeSeconds));
+            const bestTimeStr = results.find(r => r.timeSeconds === bestTime)?.timeStr || '-';
+            
+            return {
+                totalAttempts: results.length,
+                perfectScores: perfectScores,
+                bestPercentage: bestPercentage,
+                bestTimeStr: bestTimeStr,
+                lastFive: results.slice(-5).reverse()
+            };
+        }
+        
+        // Display statistics
+        function displayStatistics() {
+            const stats = getStatistics();
+            
+            if (!stats) {
+                return;
+            }
+            
+            // Find or create statistics container
+            let statsContainer = document.getElementById('statistics-container');
+            if (!statsContainer) {
+                statsContainer = document.createElement('div');
+                statsContainer.id = 'statistics-container';
+                statsContainer.className = 'statistics-container';
+                
+                // Insert before action buttons (so it appears after wheel/tasks)
+                const actionButtons = document.querySelector('.action-buttons');
+                if (actionButtons) {
+                    actionButtons.before(statsContainer);
+                }
+            }
+            
+            // Build HTML
+            statsContainer.innerHTML = `
+                <h3>📊 Je Voortgang</h3>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.totalAttempts}</span>
+                        <span class="stat-label">Pogingen</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.perfectScores}</span>
+                        <span class="stat-label">Perfect!</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.bestPercentage}%</span>
+                        <span class="stat-label">Beste Score</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.bestTimeStr}</span>
+                        <span class="stat-label">Snelste Tijd</span>
+                    </div>
+                </div>
+                
+                <div style="text-align: center; margin: 20px 0;">
+                    <a href="{{ url_for('statistics') }}" class="btn btn-secondary">
+                        📈 Bekijk Volledige Statistieken
+                    </a>
+                </div>
+            `;
+        }
+        
+        // Initialize on page load
+        saveResultToLocalStorage();
+        displayStatistics();
+    </script>
+    
+    {% if task_wheel %}
+    <script>
+        // Wheel configuration - tasks/rewards from backend
+        const slices = {{ task_wheel.rad | tojson }};
+        const qualifiesForReward = {{ 'true' if qualifies_for_reward else 'false' }};
+
+        // Different colors for rewards (perfect score within time) vs tasks (imperfect score or too slow)
+        const colors = qualifiesForReward ? [
+            "#FFD700", "#FFA500", "#FF69B4", "#87CEEB", "#98FB98", "#FF6B6B", "#9B59B6", "#F39C12"  // Gold, orange, pink, sky blue, green, red, purple, amber
+        ] : [
+            "#ffce54", "#6ac1ff", "#76ff9b", "#fc7fff", 
+            "#ff7676", "#7d7aff", "#ffa07a", "#98fb98"
+        ];
+
+        const canvas = document.getElementById("wheelCanvas");
+        const ctx = canvas.getContext("2d");
+        const spinButton = document.getElementById("spinButton");
+        const resultDisplay = document.getElementById("wheelResultDisplay");
+        const resultText = document.getElementById("wheelResultText");
+
+        const arc = Math.PI * 2 / slices.length;
+        let currentAngle = 0;
+        let isSpinning = false;
+
+        // Draw the wheel
+        function drawWheel(rotationAngle = 0) {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = canvas.width / 2 - 10;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(rotationAngle);
+
+            // Draw slices
+            for (let i = 0; i < slices.length; i++) {
+                const angle = arc * i;
+                
+                // Draw slice
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, radius, angle, angle + arc);
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Draw text
+                ctx.save();
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#222";
+                ctx.font = "bold 14px Arial";
+                
+                // Wrap text if needed
+                const text = slices[i];
+                const maxWidth = radius - 20;
+                const words = text.split(" ");
+                let line = "";
+                let y = 10;
+
+                for (let word of words) {
+                    const testLine = line + word + " ";
+                    const metrics = ctx.measureText(testLine);
+                    if (metrics.width > maxWidth && line !== "") {
+                        ctx.fillText(line, radius - 15, y);
+                        line = word + " ";
+                        y += 18;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                ctx.fillText(line, radius - 15, y);
+
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // Initial draw
+        drawWheel();
+
+        // Spin the wheel
+        function spinWheel() {
+            if (isSpinning) return;
+            
+            isSpinning = true;
+            spinButton.disabled = true;
+            resultDisplay.classList.remove("show");
+
+            // Random spin parameters
+            const minSpins = 3;
+            const maxSpins = 6;
+            const spins = minSpins + Math.random() * (maxSpins - minSpins);
+            const randomAngle = spins * Math.PI * 2 + Math.random() * Math.PI * 2;
+            
+            const duration = 3000; // 3 seconds
+            const startTime = Date.now();
+            const startAngle = currentAngle;
+
+            function animate() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // Easing function (ease out)
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                
+                currentAngle = startAngle + randomAngle * easeOut;
+                drawWheel(currentAngle);
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    // Animation complete - determine result
+                    const normalizedAngle = (Math.PI * 2 - (currentAngle % (Math.PI * 2))) % (Math.PI * 2);
+                    const selectedIndex = Math.floor(normalizedAngle / arc) % slices.length;
+                    
+                    // Show result
+                    resultText.textContent = slices[selectedIndex];
+                    setTimeout(() => {
+                        resultDisplay.classList.add("show");
+                    }, 300);
+
+                    isSpinning = false;
+                    spinButton.disabled = false;
+                }
+            }
+
+            animate();
+        }
+
+        // Event listener
+        spinButton.addEventListener("click", spinWheel);
+
+        // Responsive canvas sizing
+        function resizeCanvas() {
+            if (window.innerWidth <= 600) {
+                canvas.width = 300;
+                canvas.height = 300;
+            } else {
+                canvas.width = 400;
+                canvas.height = 400;
+            }
+            
+            drawWheel(currentAngle);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+    </script>
+    {% endif %}
+</body>
+</html>
+

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>De Tafels - Oefenen</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧮 De Tafels Oefenen</h1>
+            <p class="subtitle">Leer je tafels van 1 tot 10!</p>
+        </div>
+
+        <div class="card">
+            <h2>Kies je oefening</h2>
+            
+            <form method="POST" action="/">
+                <div class="form-group">
+                    <label for="num_questions">Hoeveel vragen wil je oefenen?</label>
+                    <select id="num_questions" name="num_questions" class="form-select">
+                        <option value="5">5 vragen</option>
+                        <option value="10" selected>10 vragen</option>
+                        <option value="15">15 vragen</option>
+                        <option value="20">20 vragen</option>
+                        <option value="30">30 vragen</option>
+                    </select>
+                </div>
+
+                <div class="info-box">
+                    <p>✨ Je oefent alle tafels van 1 tot 10</p>
+                    <p>⏱️ We meten hoe snel je bent</p>
+                    <p>🏆 Haal 100% voor een verrassing!</p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-large">
+                    Start Oefenen! 🚀
+                </button>
+            </form>
+            
+            <div style="text-align: center; margin-top: 25px;">
+                <a href="{{ url_for('statistics') }}" class="btn btn-secondary">
+                    📊 Bekijk je Statistieken
+                </a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Statistieken - De Tafels</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Je Statistieken</h1>
+            <p class="subtitle">Bekijk je voortgang en resultaten</p>
+        </div>
+
+        <div class="card" id="statistics-card">
+            <div id="no-data-message" style="display: none; text-align: center; padding: 40px;">
+                <p style="font-size: 1.5em; color: #888;">📭</p>
+                <p style="font-size: 1.2em; color: #666; margin: 20px 0;">Nog geen resultaten beschikbaar</p>
+                <p style="color: #999;">Start een oefening om je voortgang te beginnen volgen!</p>
+                <a href="{{ url_for('index') }}" class="btn btn-primary" style="margin-top: 20px;">
+                    Start Oefenen 🚀
+                </a>
+            </div>
+
+            <div id="statistics-content" style="display: none;">
+                <!-- Statistics will be inserted here by JavaScript -->
+            </div>
+        </div>
+
+        <div class="action-buttons">
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                ← Terug naar Home
+            </a>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // STATISTICS PAGE FUNCTIONALITY
+        // ============================================================================
+        
+        // Helper function to convert time string to seconds
+        function calculateSeconds(timeStr) {
+            const parts = timeStr.match(/(\d+)m\s*(\d+)s|(\d+)s/);
+            if (parts) {
+                if (parts[1]) {
+                    return parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                } else if (parts[3]) {
+                    return parseInt(parts[3]);
+                }
+            }
+            return 0;
+        }
+        
+        // Get all statistics from localStorage
+        function getAllStatistics() {
+            const results = JSON.parse(localStorage.getItem('detafelsResults') || '[]');
+            
+            if (results.length === 0) {
+                return null;
+            }
+            
+            // Calculate comprehensive statistics
+            const perfectScores = results.filter(r => r.isPerfect).length;
+            const totalQuestions = results.reduce((sum, r) => sum + r.total, 0);
+            const totalCorrect = results.reduce((sum, r) => sum + r.correct, 0);
+            const overallPercentage = Math.round((totalCorrect / totalQuestions) * 100);
+            
+            const bestPercentage = Math.max(...results.map(r => r.percentage));
+            const bestTime = Math.min(...results.map(r => r.timeSeconds));
+            const bestTimeStr = results.find(r => r.timeSeconds === bestTime)?.timeStr || '-';
+            
+            const averagePercentage = Math.round(
+                results.reduce((sum, r) => sum + r.percentage, 0) / results.length
+            );
+            
+            const averageTime = Math.round(
+                results.reduce((sum, r) => sum + r.timeSeconds, 0) / results.length
+            );
+            
+            // Calculate improvement trend (last 5 vs previous 5)
+            let trend = 'stable';
+            if (results.length >= 10) {
+                const recentAvg = results.slice(-5).reduce((sum, r) => sum + r.percentage, 0) / 5;
+                const previousAvg = results.slice(-10, -5).reduce((sum, r) => sum + r.percentage, 0) / 5;
+                if (recentAvg > previousAvg + 5) trend = 'improving';
+                else if (recentAvg < previousAvg - 5) trend = 'declining';
+            }
+            
+            return {
+                totalAttempts: results.length,
+                perfectScores: perfectScores,
+                totalQuestions: totalQuestions,
+                totalCorrect: totalCorrect,
+                overallPercentage: overallPercentage,
+                bestPercentage: bestPercentage,
+                bestTimeStr: bestTimeStr,
+                averagePercentage: averagePercentage,
+                averageTimeStr: formatSeconds(averageTime),
+                trend: trend,
+                allResults: results.slice().reverse() // Most recent first
+            };
+        }
+        
+        // Format seconds to time string
+        function formatSeconds(seconds) {
+            if (seconds < 60) {
+                return `${seconds}s`;
+            }
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins}m ${secs}s`;
+        }
+        
+        // Format date nicely
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            const now = new Date();
+            const diffMs = now - date;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            const diffDays = Math.floor(diffMs / 86400000);
+            
+            if (diffMins < 1) return 'Net nu';
+            if (diffMins < 60) return `${diffMins} min geleden`;
+            if (diffHours < 24) return `${diffHours} uur geleden`;
+            if (diffDays === 1) return 'Gisteren';
+            if (diffDays < 7) return `${diffDays} dagen geleden`;
+            
+            return date.toLocaleDateString('nl-BE', { 
+                day: 'numeric', 
+                month: 'short',
+                year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+            });
+        }
+        
+        // Format full date
+        function formatFullDate(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleString('nl-BE', { 
+                day: 'numeric', 
+                month: 'long',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+        
+        // Get trend emoji
+        function getTrendEmoji(trend) {
+            if (trend === 'improving') return '📈';
+            if (trend === 'declining') return '📉';
+            return '➡️';
+        }
+        
+        // Display full statistics
+        function displayFullStatistics() {
+            const stats = getAllStatistics();
+            
+            const noDataMessage = document.getElementById('no-data-message');
+            const statisticsContent = document.getElementById('statistics-content');
+            
+            if (!stats) {
+                noDataMessage.style.display = 'block';
+                statisticsContent.style.display = 'none';
+                return;
+            }
+            
+            noDataMessage.style.display = 'none';
+            statisticsContent.style.display = 'block';
+            
+            // Build comprehensive statistics HTML
+            statisticsContent.innerHTML = `
+                <h2>📈 Overzicht</h2>
+                
+                <div class="stats-grid" style="margin-bottom: 30px;">
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.totalAttempts}</span>
+                        <span class="stat-label">Totaal Pogingen</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.perfectScores}</span>
+                        <span class="stat-label">Perfect Scores 🏆</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.overallPercentage}%</span>
+                        <span class="stat-label">Totaal Score</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${getTrendEmoji(stats.trend)}</span>
+                        <span class="stat-label">Trend</span>
+                    </div>
+                </div>
+                
+                <div class="stats-grid" style="margin-bottom: 40px;">
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.bestPercentage}%</span>
+                        <span class="stat-label">Beste Score</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.bestTimeStr}</span>
+                        <span class="stat-label">Snelste Tijd ⚡</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.averagePercentage}%</span>
+                        <span class="stat-label">Gemiddelde Score</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${stats.averageTimeStr}</span>
+                        <span class="stat-label">Gemiddelde Tijd</span>
+                    </div>
+                </div>
+                
+                <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; margin-bottom: 30px;">
+                    <h3 style="color: #667eea; margin-bottom: 15px;">🎯 Je Prestaties</h3>
+                    <p style="color: #555; font-size: 1.1em;">
+                        Je hebt in totaal <strong>${stats.totalQuestions}</strong> vragen beantwoord, 
+                        waarvan <strong>${stats.totalCorrect}</strong> correct! 
+                        ${stats.perfectScores > 0 ? `Je hebt <strong>${stats.perfectScores}</strong> keer een perfecte score behaald! 🎉` : 'Blijf oefenen voor je eerste perfecte score! 💪'}
+                    </p>
+                </div>
+                
+                <h3 style="color: #667eea; margin: 30px 0 20px;">📜 Alle Resultaten</h3>
+                
+                <div class="history-list-full">
+                    ${stats.allResults.map((r, index) => `
+                        <div class="history-item-full">
+                            <div class="history-item-header">
+                                <span class="history-number">#${stats.allResults.length - index}</span>
+                                <span class="history-badge ${r.isPerfect ? 'badge-perfect' : 'badge-good'}">
+                                    ${r.isPerfect ? '🏆 Perfect!' : '✓ Voltooid'}
+                                </span>
+                            </div>
+                            <div class="history-item-body">
+                                <div class="history-score-large">
+                                    <strong>${r.correct}/${r.total}</strong>
+                                    <span class="history-percentage-large">${r.percentage}%</span>
+                                </div>
+                                <div class="history-time-large">
+                                    ⏱️ ${r.timeStr}
+                                </div>
+                                <div class="history-date-full">
+                                    📅 ${formatFullDate(r.date)}
+                                    <span style="color: #999; margin-left: 10px;">(${formatDate(r.date)})</span>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                
+                <div style="text-align: center; margin-top: 40px;">
+                    <button onclick="clearAllHistory()" class="btn-clear-history">
+                        🗑️ Wis Alle Geschiedenis
+                    </button>
+                </div>
+            `;
+        }
+        
+        // Clear all history
+        function clearAllHistory() {
+            if (confirm('⚠️ Weet je zeker dat je alle resultaten wilt wissen?\n\nDit kan niet ongedaan gemaakt worden!')) {
+                localStorage.removeItem('detafelsResults');
+                location.reload();
+            }
+        }
+        
+        // Initialize on page load
+        displayFullStatistics();
+    </script>
+</body>
+</html>
+
